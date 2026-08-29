@@ -1,51 +1,78 @@
-import streamlit as st
 import pandas as pd
+import streamlit as st
 
-# Configuração da página do Dashboard
+# Configuração inicial da página
 st.set_page_config(page_title="Dashboard Industrial - OEE", layout="wide")
 
-st.title("🏭 Dashboard de Performance Industrial")
-st.markdown("Painel de monitoramento de metas e eficiência operacional em tempo real.")
-
-# Barra lateral (Sidebar) para inserir os dados do turno
-st.sidebar.header("⚙️ Parâmetros do Turno")
-meta_producao = st.sidebar.number_input("Meta de Produção (un)", value=1000, min_value=1)
-producao_real = st.sidebar.number_input("Produção Realizada (un)", value=850, min_value=0)
-
-tempo_total = st.sidebar.number_input("Tempo Total Disponível (min)", value=480, min_value=1)
-tempo_parada = st.sidebar.number_input("Tempo de Parada (min)", value=40, min_value=0)
-
-# Lógica de cálculo blindada contra erros
-try:
-    atingimento = (producao_real / meta_producao) * 100
-except ZeroDivisionError:
-    atingimento = 0.0
+st.title("📊 Painel de Desempenho Industrial")
 
 try:
-    tempo_operando = tempo_total - tempo_parada
-    if tempo_operando < 0:
-        tempo_operando = 0
-    disponibilidade = (tempo_operando / tempo_total) * 100
-except ZeroDivisionError:
-    disponibilidade = 0.0
+    # 1. Leitura dos dados
+    df = pd.read_csv("producao.csv", encoding="latin1", sep=";")
 
-# Exibição dos indicadores em colunas na tela principal
-col1, col2, col3 = st.columns(3)
-col1.metric("Atingimento da Meta", f"{atingimento:.1f}%")
-col2.metric("Disponibilidade", f"{disponibilidade:.1f}%")
+    # 2. Tratamento de segurança: Garante que as colunas são numéricas (evita erros de soma)
+    df['Meta (un)'] = pd.to_numeric(df['Meta (un)'], errors='coerce').fillna(0)
+    df['Realizado (un)'] = pd.to_numeric(df['Realizado (un)'], errors='coerce').fillna(0)
+    df['Parada (min)'] = pd.to_numeric(df['Parada (min)'], errors='coerce').fillna(0)
 
-# Lógica de status visual
-if atingimento >= 100:
-    col3.metric("Status", "🟢 Meta Batida")
-elif atingimento >= 85:
-    col3.metric("Status", "🟡 Atenção (Abaixo da Meta)")
-else:
-    col3.metric("Status", "🔴 Crítico")
+    # 3. Cálculos de Métricas Gerais
+    total_meta = df['Meta (un)'].sum()
+    total_realizado = df['Realizado (un)'].sum()
+    total_parada = df['Parada (min)'].sum()
+    
+    # Cálculo de Eficiência (protegido contra divisão por zero)
+    if total_meta > 0:
+        eficiencia = (total_realizado / total_meta) * 100
+    else:
+        eficiencia = 0
 
-# Seção de Gráficos
-st.subheader("📊 Comparativo: Meta vs Realizado")
-df = pd.DataFrame({
-    'Categoria': ['Meta', 'Realizado'],
-    'Quantidade': [meta_producao, producao_real]
-})
-st.bar_chart(df.set_index('Categoria'))
+    # ==========================================
+    # INTERFACE DO DASHBOARD
+    # ==========================================
+    
+    # --- Cartões de Resumo (Métricas) ---
+    st.subheader("🎯 Resumo de Desempenho")
+    
+    # Cria 4 colunas para alinhar os cartões lado a lado
+    col1, col2, col3, col4 = st.columns(4)
+
+    with col1:
+        st.metric("Meta Total (un)", f"{int(total_meta)}")
+    with col2:
+        # Mostra o realizado e a diferença para a meta
+        diferenca = int(total_realizado - total_meta)
+        st.metric("Total Realizado (un)", f"{int(total_realizado)}", delta=f"{diferenca}")
+    with col3:
+        st.metric("Eficiência Geral", f"{eficiencia:.1f}%")
+    with col4:
+        # delta_color="inverse" deixa vermelho se o tempo de parada aumentar (pois parada é ruim)
+        st.metric("Tempo de Parada (min)", f"{int(total_parada)}", delta_color="inverse")
+
+    st.divider() # Linha horizontal para organizar o visual
+
+    # --- Gráficos ---
+    st.subheader("📈 Análise Visual")
+    
+    # Cria 2 colunas para os gráficos
+    col_graf1, col_graf2 = st.columns(2)
+
+    with col_graf1:
+        st.markdown("**Produção: Meta vs Realizado por Turno**")
+        # Agrupa os dados por turno
+        df_turno = df.groupby('Turno')[['Meta (un)', 'Realizado (un)']].sum()
+        st.bar_chart(df_turno)
+
+    with col_graf2:
+        st.markdown("**Tempo de Parada por Produto (min)**")
+        # Agrupa os dados por produto
+        df_produto = df.groupby('Produto')['Parada (min)'].sum()
+        st.bar_chart(df_produto)
+
+    st.divider()
+
+    # --- Tabela Original ---
+    st.subheader("📋 Base de Dados Completa")
+    st.dataframe(df, use_container_width=True)
+
+except Exception as e:
+    st.error(f"Ocorreu um erro no processamento: {e}")

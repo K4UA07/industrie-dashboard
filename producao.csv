@@ -1,0 +1,5 @@
+Data;Turno;Produto;Meta (un);Realizado (un);Parada (min)
+29/08/2026;Manhã;Produto A;500;480;15
+29/08/2026;Tarde;Produto B;600;590;10
+29/08/2026;Noite;Produto A;500;450;35
+30/08/2026;Manhã;Produto C;450;510;20
